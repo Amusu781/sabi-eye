@@ -7,7 +7,7 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
-const { describe, speak, healthInfo } = require('./lib/handler');
+const { describe, speak, translate, healthInfo } = require('./lib/handler');
 
 // Load .env if present (tiny parser, so no dotenv dependency).
 (function loadDotEnv() {
@@ -81,6 +81,15 @@ function createServer(env = process.env) {
       let input;
       try { input = await readJson(req); } catch (e) { return send(res, e.code === 413 ? 413 : 400, { error: e.code === 413 ? 'Image too large.' : 'Invalid JSON.' }); }
       const out = await describe(input, env);
+      return send(res, out.status, out.body);
+    }
+    if (pathname === '/api/translate') {
+      if (req.method !== 'POST') return send(res, 405, { error: 'POST only' });
+      const ip = (req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+      if (rateLimited('translate:' + ip)) return send(res, 429, { error: 'rate' });
+      let input;
+      try { input = await readJson(req); } catch (e) { return send(res, 400, { error: 'Invalid JSON.' }); }
+      const out = await translate(input, env);
       return send(res, out.status, out.body);
     }
     if (pathname === '/api/speak') {
