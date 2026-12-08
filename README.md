@@ -58,6 +58,14 @@ npm test                                   # backend + prompt tests (node:test)
 CHROME=/path/to/chrome node scripts/render-check.js   # optional: headless UI check with fake camera, saves docs/screenshots
 ```
 
+### Deploy (Netlify, free tier)
+
+The repo is ready for Netlify: `netlify.toml` publishes `public/` and routes `/api/*` to the functions in `netlify/functions/`.
+
+1. Import the GitHub repo in Netlify (no build command needed).
+2. Add the environment variable `GEMINI_API_KEY` (Site configuration > Environment variables), then redeploy.
+3. Optional: `GEMINI_TIMEOUT_MS` (default 4500 on Netlify, so the main model plus the lite fallback fit inside Netlify's 10-second function limit).
+
 ### Deploy (Vercel, free tier)
 
 The repo is ready for Vercel: `public/` is served as static files and `api/describe.js` and `api/health.js` run as serverless functions.
@@ -73,6 +81,8 @@ Alternatively, on Render or Railway, run `npm start` as a Node web service with 
 ```
 server.js            Node server (static files + API, rate limit 30 req / 5 min per IP)
 api/                 Vercel serverless functions
+netlify/functions/   Netlify functions (same handler)
+netlify.toml         Netlify config (publish dir + /api redirect)
 lib/prompts.js       All prompts: system, per-mode tasks, per-detail length rules
 lib/gemini.js        Gemini REST call (structured JSON output)
 lib/handler.js       Validation, mock vs live, error handling
