@@ -84,6 +84,20 @@ async function main() {
     results.overflowXLowVision = await evalJs('document.documentElement.scrollWidth > window.innerWidth');
     await shot('05-low-vision-medicine-full.png');
 
+    // Language: Yoruba and Pidgin are selectable; demo answers come back in that language.
+    results.languageOptionsEnabled = await evalJs('[...document.querySelectorAll("#language option")].filter(o => !o.disabled).map(o => o.value)');
+    for (const lang of ['yo', 'pcm']) {
+      await evalJs(`(() => { const s = document.getElementById('language'); s.value = '${lang}'; s.dispatchEvent(new Event('change')); })()`);
+      results['voiceRowShown_' + lang] = await evalJs('!document.getElementById("voiceRow").hidden');
+      await evalJs('document.querySelector(\'.mode[data-mode="money"]\').click()');
+      await evalJs('document.getElementById("shutter").click()');
+      await sleep(1200);
+      results['money_' + lang] = await evalJs('document.getElementById("answerText").textContent');
+    }
+    results.htmlLang = await evalJs('document.documentElement.lang');
+    await evalJs(`(() => { const s = document.getElementById('language'); s.value = 'en'; s.dispatchEvent(new Event('change')); })()`);
+    results.voiceRowHiddenEn = await evalJs('document.getElementById("voiceRow").hidden');
+
     results.errors = errors;
     console.log(JSON.stringify(results, null, 2));
   } finally {
