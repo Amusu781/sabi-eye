@@ -22,7 +22,7 @@
   const $ = id => document.getElementById(id);
   const els = {
     shutter: $('shutter'), video: $('video'), label: $('shutterLabel'), canvas: $('canvas'),
-    status: $('status'), answer: $('answerText'), answerBox: $('answer'),
+    status: $('status'), answer: $('answerText'), answerEnglish: $('answerEnglish'), answerBox: $('answer'),
     repeat: $('repeatBtn'), ask: $('askBtn'), askBox: $('askBox'), askInput: $('askInput'), askSend: $('askSend'),
     file: $('fileInput'), settingsBtn: $('settingsBtn'), dialog: $('settings'), rate: $('rate'), rateOut: $('rateOut'),
     startMode: $('startMode'), language: $('language'), voice: $('voice'), lowVision: $('lowVision'), speak: $('speak'), vibrate: $('vibrate'),
@@ -39,7 +39,7 @@
   let mode = MODES[settings.startMode] ? settings.startMode : 'money';
   let stream = null;
   let busy = false;
-  let last = null; // { imageBase64, mimeType, answer }
+  let last = null; // { imageBase64, mimeType, answer (English facts), spoken (what was said), spokenLang }
   let demo = false;
   let voicesAvailable = false; // true when the server has Spitch (Nigerian Yoruba/Pidgin voices)
   let audioEl = null;
@@ -83,10 +83,9 @@
     a.onended = () => URL.revokeObjectURL(url);
     await a.play();
   }
-  function speak(text, { force = false } = {}) {
+  function speak(text, { force = false, lang = settings.language } = {}) {
     if ((!settings.speak && !force) || !text) return;
     stopSpeaking();
-    const lang = settings.language;
     if (SPITCH_LANGS.includes(lang) && voicesAvailable) {
       const seq = speakSeq;
       speakWithSpitch(text, lang, seq).catch(() => {
@@ -165,6 +164,20 @@
     return data;
   }
 
+  // Pidgin / Yoruba: the photo is read in English first, then only the answer text is translated.
+  // Every number is checked on the server; if translation fails, the English answer is used.
+  async function translateAnswer(text, language) {
+    const res = await fetch('/api/translate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, language }) });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.text) throw new Error(data.error || 'translation failed');
+    return data;
+  }
+  function showEnglishBackup(english) {
+    if (!els.answerEnglish) return;
+    els.answerEnglish.hidden = !english;
+    els.answerEnglish.textContent = english ? `In English: ${english}` : '';
+  }
+
   async function run(dataUrl, extra = {}) {
     if (busy) return;
     busy = true;
@@ -175,10 +188,28 @@
       const imageBase64 = dataUrl.split(',')[1];
       const payload = Object.assign({ mode, detail: settings.detail, language: settings.language, imageBase64, mimeType: 'image/jpeg' }, extra);
       const data = await ask(payload);
-      last = { imageBase64, mimeType: 'image/jpeg', answer: data.spoken };
+      const english = data.spoken;
+      let shown = english, shownLang = 'en', translateFailed = false;
+      showEnglishBackup('');
+      if (SPITCH_LANGS.includes(settings.language)) {
+        els.status.textContent = 'Translating…';
+        try {
+          const t = await translateAnswer(english, settings.language);
+          shown = t.text; shownLang = settings.language;
+          showEnglishBackup(t.english || english);
+        } catch (_) { translateFailed = true; }
+      }
+      last = { imageBase64, mimeType: 'image/jpeg', answer: english, spoken: shown, spokenLang: shownLang };
       els.answer.classList.toggle('unsure', data.status === 'unsure');
-      els.status.textContent = data.status === 'unsure' ? 'Not sure. Please try another photo.' : `${MODES[mode].label} answer`;
-      say(data.spoken);
+      els.answer.lang = shownLang === 'yo' ? 'yo' : 'en';
+      const base = data.status === 'unsure' ? 'Not sure. Please try another photo.' : `${MODES[mode].label} answer`;
+      els.status.textContent = translateFailed ? `${base.replace(/\.$/, "")}. Translation is not available right now, so the answer is in English.` : base;
+      els.answer.textContent = shown;
+      if (translateFailed) {
+        if (settings.speak) { stopSpeaking(); speakWithPhone(`Translation is not available right now, so here is the answer in English. ${english}`, 'en'); }
+      } else {
+        speak(shown, { lang: shownLang });
+      }
       if (data.status === 'unsure') buzz([80, 80, 80]);
       els.repeat.disabled = false;
       els.ask.disabled = false;
@@ -265,7 +296,7 @@
   // ---------- wire up ----------
   document.querySelectorAll('.mode').forEach(b => b.addEventListener('click', () => setMode(b.dataset.mode, true)));
   els.shutter.addEventListener('click', onShutter);
-  els.repeat.addEventListener('click', () => { if (last) { speak(last.answer, { force: true }); els.answerBox.focus(); } });
+  els.repeat.addEventListener('click', () => { if (last) { speak(last.spoken || last.answer, { force: true, lang: last.spokenLang || 'en' }); els.answerBox.focus(); } });
   els.ask.addEventListener('click', onAsk);
   els.askSend.addEventListener('click', () => askFollowUp(els.askInput.value));
   els.askInput.addEventListener('keydown', e => { if (e.key === 'Enter') askFollowUp(els.askInput.value); });
