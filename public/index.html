@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0b0f">
+  <meta name="description" content="Sabi Eye: point your phone, tap, and hear what is in front of you. Counts Naira, reads text and medicine labels, describes your surroundings.">
+  <title>Sabi Eye</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <a class="skip" href="#answer">Skip to last answer</a>
+
+  <header class="topbar">
+    <h1 class="brand">Sabi Eye</h1>
+    <button id="settingsBtn" class="pill" type="button" aria-haspopup="dialog" aria-controls="settings">Settings</button>
+  </header>
+
+  <p id="demoBanner" class="banner" hidden>Demo mode: answers are samples. Add a Gemini API key on the server for real answers.</p>
+
+  <nav class="modes" aria-label="Choose what to look at">
+    <button type="button" class="mode" data-mode="money" aria-pressed="false">Count Money</button>
+    <button type="button" class="mode" data-mode="text" aria-pressed="false">Read Text</button>
+    <button type="button" class="mode" data-mode="medicine" aria-pressed="false">Read Medicine</button>
+    <button type="button" class="mode" data-mode="scene" aria-pressed="false">Around Me</button>
+  </nav>
+
+  <main>
+    <button id="shutter" class="shutter" type="button" aria-describedby="shutterHint">
+      <video id="video" playsinline muted aria-hidden="true"></video>
+      <span class="shutter-label" id="shutterLabel">Tap anywhere to take a photo</span>
+    </button>
+    <p id="shutterHint" class="visually-hidden">Point the back of your phone at what you want to know about, then double tap.</p>
+
+    <section class="answer" id="answer" tabindex="-1" aria-labelledby="answerHeading">
+      <h2 id="answerHeading" class="visually-hidden">Answer</h2>
+      <p id="status" class="status" role="status" aria-live="polite"></p>
+      <p id="answerText" class="answer-text" aria-live="assertive" aria-atomic="true"></p>
+      <div class="actions">
+        <button id="repeatBtn" type="button" class="act" disabled>Repeat</button>
+        <button id="askBtn" type="button" class="act" disabled>Ask a question</button>
+        <label class="act upload" for="fileInput">Use a saved photo</label>
+        <input id="fileInput" type="file" accept="image/*" class="visually-hidden">
+      </div>
+      <div id="askBox" class="askbox" hidden>
+        <label for="askInput">Your question about this photo</label>
+        <div class="askrow">
+          <input id="askInput" type="text" autocomplete="off" placeholder="For example: what colour is it?">
+          <button id="askSend" type="button" class="act">Send</button>
+        </div>
+      </div>
+      <button id="demoUnsureBtn" type="button" class="act ghost" hidden>Demo: try a blurry photo</button>
+    </section>
+  </main>
+
+  <dialog id="settings" aria-labelledby="settingsTitle">
+    <form method="dialog" class="settings-form">
+      <h2 id="settingsTitle">Settings</h2>
+
+      <fieldset>
+        <legend>How much detail</legend>
+        <label><input type="radio" name="detail" value="quick"> Quick</label>
+        <label><input type="radio" name="detail" value="normal"> Normal</label>
+        <label><input type="radio" name="detail" value="full"> Full</label>
+      </fieldset>
+
+      <label for="rate">Talking speed <output id="rateOut" for="rate">1.0x</output></label>
+      <input id="rate" name="rate" type="range" min="0.6" max="1.8" step="0.1">
+
+      <label for="startMode">Start in this mode</label>
+      <select id="startMode" name="startMode">
+        <option value="money">Count Money</option>
+        <option value="text">Read Text</option>
+        <option value="medicine">Read Medicine</option>
+        <option value="scene">Around Me</option>
+      </select>
+
+      <label for="language">Language</label>
+      <select id="language" name="language">
+        <option value="en">English</option>
+        <option value="pcm" disabled>Nigerian Pidgin (coming soon)</option>
+        <option value="yo" disabled>Yoruba (coming soon)</option>
+      </select>
+
+      <label class="check"><input type="checkbox" id="lowVision" name="lowVision"> Big high-contrast text (low vision)</label>
+      <label class="check"><input type="checkbox" id="speak" name="speak"> Speak answers out loud (turn off if your screen reader already reads them)</label>
+      <label class="check"><input type="checkbox" id="vibrate" name="vibrate"> Vibrate when a photo is taken</label>
+
+      <div class="dialog-actions">
+        <button id="testVoice" type="button" class="act">Test voice</button>
+        <button value="close" class="act primary">Done</button>
+      </div>
+    </form>
+  </dialog>
+
+  <canvas id="canvas" hidden></canvas>
+  <script src="/app.js"></script>
+</body>
+</html>
