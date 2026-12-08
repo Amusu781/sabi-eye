@@ -21,13 +21,13 @@ Screen readers like TalkBack and VoiceOver make phones usable without sight, but
 - **Follow-up questions:** ask by voice ("what colour is it?", "read only the total"). It answers about the same photo. If speech recognition isn't available, you can type instead.
 - **Built for screen readers:** the whole camera view is one large button, with ARIA labels and live regions so TalkBack and VoiceOver announce answers. There's also an option to turn off the built-in voice so it doesn't talk over the screen reader.
 - **Tailored to the user:** talking speed, default detail level, start-up mode, a big high-contrast low-vision theme and vibration feedback. Settings are saved on the device.
-- **Language:** English now. Nigerian Pidgin and Yoruba voices are planned (the setting is already in place).
+- **Language:** English, Nigerian Pidgin and Yorùbá. Gemini answers in the chosen language (Yoruba with full tone marks), and Pidgin/Yoruba answers are read by natural Nigerian voices from [Spitch](https://spitch.app) (woman's or man's voice, set in Settings). If Spitch is not configured or fails, the answer still shows on screen and the phone voice reads it.
 - **Privacy:** photos are sent once to the AI for that answer and not stored by Sabi Eye. No face recognition: people are described generally and never identified.
 
 ## How AI is used
 
 1. The phone captures a frame from the rear camera (or a saved photo), resized to at most 1280 px, as JPEG.
-2. The browser sends it to Sabi Eye's own small backend (`/api/describe`) with the chosen mode and detail level. **The Gemini API key lives only on the server.**
+2. The browser sends it to Sabi Eye's own small backend (`/api/describe`) with the chosen mode, detail level and language. **The Gemini and Spitch API keys live only on the server.** For Pidgin and Yoruba, the answer text then goes to `/api/speak`, which returns Spitch MP3 audio.
 3. The backend builds a prompt from [`lib/prompts.js`](lib/prompts.js): one shared safety system prompt (spoken style, never guess, no face identification, no medical advice beyond the label) plus a task prompt per mode and a length rule per detail level.
 4. It calls **Gemini** (`gemini-3.8-flash` by default, configurable) through `generateContent` with the image inline. Gemini returns **structured JSON** `{status: "ok" | "unsure", spoken: "..."}`.
 5. `unsure` answers are shown in amber with a triple vibration, so the user knows to retake the photo instead of trusting a guess.
@@ -63,15 +63,15 @@ CHROME=/path/to/chrome node scripts/render-check.js   # optional: headless UI ch
 The repo is ready for Netlify: `netlify.toml` publishes `public/` and routes `/api/*` to the functions in `netlify/functions/`.
 
 1. Import the GitHub repo in Netlify (no build command needed).
-2. Add the environment variable `GEMINI_API_KEY` (Site configuration > Environment variables), then redeploy.
+2. Add the environment variable `GEMINI_API_KEY` (Site configuration > Environment variables). For Nigerian Pidgin/Yoruba voices also add `SPITCH_API_KEY`. Then redeploy.
 3. Optional: `GEMINI_TIMEOUT_MS` (default 4500 on Netlify, so the main model plus the lite fallback fit inside Netlify's 10-second function limit).
 
 ### Deploy (Vercel, free tier)
 
-The repo is ready for Vercel: `public/` is served as static files and `api/describe.js` and `api/health.js` run as serverless functions.
+The repo is ready for Vercel: `public/` is served as static files and `api/describe.js`, `api/speak.js` and `api/health.js` run as serverless functions.
 
 1. Import the GitHub repo in Vercel.
-2. Add the environment variable `GEMINI_API_KEY`.
+2. Add the environment variable `GEMINI_API_KEY` (and `SPITCH_API_KEY` for Pidgin/Yoruba voices).
 3. Deploy.
 
 Alternatively, on Render or Railway, run `npm start` as a Node web service with the same env var.
@@ -85,6 +85,7 @@ netlify/functions/   Netlify functions (same handler)
 netlify.toml         Netlify config (publish dir + /api redirect)
 lib/prompts.js       All prompts: system, per-mode tasks, per-detail length rules
 lib/gemini.js        Gemini REST call (structured JSON output)
+lib/spitch.js        Spitch text-to-speech call (Yoruba/Pidgin voices, MP3)
 lib/handler.js       Validation, mock vs live, error handling
 lib/mock.js          Sample answers for demo mode
 public/              The app (HTML, CSS, JS; no build step)
@@ -94,7 +95,7 @@ scripts/render-check.js  Headless browser check
 
 ## Roadmap
 
-- Nigerian Pidgin and Yoruba voices (natural Nigerian text-to-speech)
+- Pidgin and Yoruba voice questions (speech-to-text)
 - Live mode: continuous description while the camera moves
 - Personal object labels ("that's your blue bag")
 

@@ -1,12 +1,13 @@
 'use strict';
 // Sabi Eye local/production server. No dependencies: Node 18+ built-ins only.
 //   node server.js            -> http://localhost:3000
-// Env: GEMINI_API_KEY (omit for demo/mock mode), GEMINI_MODEL, PORT, SABI_MOCK=1
+// Env: GEMINI_API_KEY (omit for demo/mock mode), GEMINI_MODEL, PORT, SABI_MOCK=1,
+//      SPITCH_API_KEY (optional: Nigerian Yoruba/Pidgin voices)
 
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
-const { describe, healthInfo } = require('./lib/handler');
+const { describe, speak, healthInfo } = require('./lib/handler');
 
 // Load .env if present (tiny parser, so no dotenv dependency).
 (function loadDotEnv() {
@@ -80,6 +81,19 @@ function createServer(env = process.env) {
       let input;
       try { input = await readJson(req); } catch (e) { return send(res, e.code === 413 ? 413 : 400, { error: e.code === 413 ? 'Image too large.' : 'Invalid JSON.' }); }
       const out = await describe(input, env);
+      return send(res, out.status, out.body);
+    }
+    if (pathname === '/api/speak') {
+      if (req.method !== 'POST') return send(res, 405, { error: 'POST only' });
+      const ip = (req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+      if (rateLimited('speak:' + ip)) return send(res, 429, { error: 'rate' });
+      let input;
+      try { input = await readJson(req); } catch (e) { return send(res, 400, { error: 'Invalid JSON.' }); }
+      const out = await speak(input, env);
+      if (out.audio) {
+        res.writeHead(200, { 'Content-Type': out.contentType, 'Content-Length': out.audio.length, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+        return res.end(out.audio);
+      }
       return send(res, out.status, out.body);
     }
     if (req.method === 'GET' || req.method === 'HEAD') return serveStatic(req, res);
