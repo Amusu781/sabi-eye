@@ -84,7 +84,9 @@ async function main() {
     results.overflowXLowVision = await evalJs('document.documentElement.scrollWidth > window.innerWidth');
     await shot('05-low-vision-medicine-full.png');
 
-    // Language: Yoruba and Pidgin are selectable; demo answers come back in that language.
+    // Language: Yoruba and Pidgin are selectable. The photo is read in English, then /api/translate
+    // gives the demo translation (Count Money quick/normal only) with the English shown underneath.
+    await evalJs('document.querySelector(\'input[name="detail"][value="normal"]\').click()');
     results.languageOptionsEnabled = await evalJs('[...document.querySelectorAll("#language option")].filter(o => !o.disabled).map(o => o.value)');
     for (const lang of ['yo', 'pcm']) {
       await evalJs(`(() => { const s = document.getElementById('language'); s.value = '${lang}'; s.dispatchEvent(new Event('change')); })()`);
@@ -93,7 +95,16 @@ async function main() {
       await evalJs('document.getElementById("shutter").click()');
       await sleep(1200);
       results['money_' + lang] = await evalJs('document.getElementById("answerText").textContent');
+      results['english_' + lang] = await evalJs('document.getElementById("answerEnglish").hidden ? null : document.getElementById("answerEnglish").textContent');
+      if (lang === 'yo') await shot('06-yoruba-money-with-english.png');
     }
+    // Translation unavailable (demo has no translation for Read Text): English answer + honest status.
+    await evalJs('document.querySelector(\'.mode[data-mode="text"]\').click()');
+    await evalJs('document.getElementById("shutter").click()');
+    await sleep(1500);
+    results.fallback_text = await evalJs('document.getElementById("answerText").textContent');
+    results.fallback_status = await evalJs('document.getElementById("status").textContent');
+    results.fallback_englishHidden = await evalJs('document.getElementById("answerEnglish").hidden');
     results.htmlLang = await evalJs('document.documentElement.lang');
     await evalJs(`(() => { const s = document.getElementById('language'); s.value = 'en'; s.dispatchEvent(new Event('change')); })()`);
     results.voiceRowHiddenEn = await evalJs('document.getElementById("voiceRow").hidden');
