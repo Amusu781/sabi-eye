@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { synthesize, pickVoice, clampSpeed, mapAppRate, SPITCH_URL } = require('../lib/spitch');
 const { speak, describe, healthInfo } = require('../lib/handler');
-const { buildPrompt, LANGUAGE_RULES } = require('../lib/prompts');
+const { buildPrompt, LANGUAGE_RULES, NUMBER_RULE } = require('../lib/prompts');
 const { mockAnswer, LANG_ANSWERS } = require('../lib/mock');
 const { createServer } = require('../server');
 const netlifySpeak = require('../netlify/functions/speak');
@@ -12,31 +12,44 @@ const netlifySpeak = require('../netlify/functions/speak');
 const MP3 = Buffer.from([0xff, 0xfb, 0x90, 0x44, 1, 2, 3, 4]);
 const okAudio = () => ({ ok: true, status: 200, headers: { get: () => 'audio/mpeg' }, arrayBuffer: async () => MP3.buffer.slice(MP3.byteOffset, MP3.byteOffset + MP3.length) });
 
-test('prompts: Pidgin and Yoruba rules, Yoruba demands tone marks, default English', () => {
+test('prompts: the photo is always read in English with digits; Yoruba rules still demand tone marks', () => {
   const yo = buildPrompt({ mode: 'money', language: 'yo' });
   assert.equal(yo.language, 'yo');
-  assert.ok(yo.user.includes(LANGUAGE_RULES.yo));
+  assert.equal(yo.answerLanguage, 'en');
+  assert.ok(yo.user.includes(LANGUAGE_RULES.en));
+  assert.ok(!yo.user.includes(LANGUAGE_RULES.yo), 'Yoruba is made by /api/translate, not by the photo prompt');
+  assert.ok(yo.user.includes(NUMBER_RULE));
+  assert.match(NUMBER_RULE, /digits/);
+  assert.match(NUMBER_RULE, /500 milligrams/);
   assert.match(LANGUAGE_RULES.yo, /tone mark/);
-  assert.match(LANGUAGE_RULES.yo, /unsure/);
   const pcm = buildPrompt({ mode: 'medicine', language: 'pcm' });
-  assert.ok(pcm.user.includes(LANGUAGE_RULES.pcm));
-  assert.match(LANGUAGE_RULES.pcm, /Pidgin/);
+  assert.ok(!pcm.user.includes(LANGUAGE_RULES.pcm));
   assert.equal(buildPrompt({ mode: 'text', language: 'fr' }).language, 'en');
   assert.ok(buildPrompt({ mode: 'money', language: 'pcm' }).user.includes('give no total'), 'money unsure rule kept');
 });
 
-test('mock answers in Pidgin and Yoruba for Count Money, English elsewhere', () => {
+test('mock answers: English from describe; demo translations keep the same numbers', () => {
   assert.equal(mockAnswer({ mode: 'money', detail: 'quick', language: 'yo' }).spoken, LANG_ANSWERS.yo.money.quick);
   assert.equal(mockAnswer({ mode: 'money', forceUnsure: true, language: 'pcm' }).spoken, LANG_ANSWERS.pcm.unsure);
   assert.match(mockAnswer({ mode: 'scene', language: 'yo' }).spoken, /sitting room/);
+  assert.match(LANG_ANSWERS.yo.money.normal, /2,500/);
+  assert.match(LANG_ANSWERS.pcm.money.quick, /2,500/);
 });
 
-test('live describe passes the language to the prompt', async () => {
+test('live describe reads the photo in English even when Yoruba is chosen', async () => {
   let got;
   const out = await describe({ imageBase64: Buffer.from('fake-image-bytes-xx').toString('base64'), mimeType: 'image/jpeg', mode: 'money', language: 'yo' },
-    { GEMINI_API_KEY: 'k' }, { ask: async a => { got = a; return { status: 'ok', spoken: 'Ẹgbẹ̀rún méjì náírà ni.' }; } });
+    { GEMINI_API_KEY: 'K' }, { ask: async p => { got = p; return { status: 'ok', spoken: '2,500 Naira.' }; } });
   assert.equal(out.body.language, 'yo');
-  assert.ok(got.user.includes(LANGUAGE_RULES.yo));
+  assert.equal(out.body.answerLanguage, 'en');
+  assert.ok(got.user.includes(LANGUAGE_RULES.en));
+  assert.ok(!got.user.includes(LANGUAGE_RULES.yo));
+});
+
+test('mock describe answers in English for Pidgin and Yoruba', async () => {
+  const out = await describe({ imageBase64: Buffer.from('fake-image-bytes-xx').toString('base64'), mimeType: 'image/jpeg', mode: 'money', detail: 'quick', language: 'yo' }, { SABI_MOCK: '1' });
+  assert.equal(out.body.spoken, '2,500 Naira.');
+  assert.equal(out.body.answerLanguage, 'en');
 });
 
 test('voice picking and speed mapping', () => {
