@@ -91,7 +91,7 @@ test('parseReply handles fenced JSON, plain text and empty', () => {
 });
 
 test('healthInfo reports mode without exposing the key', () => {
-  assert.deepEqual(healthInfo({}), { ok: true, mode: 'mock', model: null });
+  assert.deepEqual(healthInfo({}), { ok: true, mode: 'mock', model: null, voices: 'none' });
   const h = healthInfo({ GEMINI_API_KEY: 'abc' });
   assert.equal(h.mode, 'live');
   assert.ok(!JSON.stringify(h).includes('abc'));
